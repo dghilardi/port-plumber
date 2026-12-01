@@ -1,5 +1,7 @@
 use clap::Parser;
-use hyper::Client;
+use http_body_util::Empty;
+use hyper::body::Bytes;
+use hyper_util::client::legacy::Client;
 use hyperlocal::{UnixClientExt, Uri};
 use port_plumber::api::Endpoint;
 use crate::args::{Commands, PluCtlArgs};
@@ -12,7 +14,7 @@ mod client;
 async fn main() -> anyhow::Result<()> {
     let args: PluCtlArgs = PluCtlArgs::parse();
 
-    let client = SimpleRest::from(Client::unix());
+    let client = SimpleRest::from(Client::<_, Empty<Bytes>>::unix());
     match args.subcommand {
         Commands::List => {
             let res: Vec<Endpoint> = client.get(Uri::new(args.path, "/list")).await?;

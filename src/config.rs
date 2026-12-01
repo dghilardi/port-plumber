@@ -94,3 +94,31 @@ impl FromStr for CommandConfig {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::HashMap;
+
+    #[test]
+    fn example_config_parses_and_renders_the_name_setup_command() {
+        let config: PortPlumberConfig =
+            toml::from_str(include_str!("../config/portplumber.toml")).unwrap();
+        let PlumbingItemConfig::Addr(address) = &config.plumbing["127.0.0.1"] else {
+            panic!("expected address-based plumbing");
+        };
+        assert_eq!(address.sockets["12345"].target.port(), 80);
+
+        let PlumbingItemConfig::Name(name) = &config.plumbing["http.lo"] else {
+            panic!("expected name-based plumbing");
+        };
+        let data = json!({
+            "target": { "ip": "127.0.0.2" },
+            "url": { "parts": HashMap::from([(2_usize, "example")]) }
+        });
+        let setup = name.sockets["8080"].resource.setup.render_template(&data).unwrap();
+        assert_eq!(setup.command, "bash");
+        assert_eq!(setup.args[1], "mkdir -p /tmp/example && http-server -h 127.0.0.2 -p 8080 -v /tmp/example");
+    }
+}
