@@ -1,29 +1,31 @@
 use std::fs;
+use std::future::{Future, IntoFuture};
+use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 use anyhow::Context;
-use axum::{Json, Router, Server, ServiceExt};
+use axum::{Json, Router};
 use axum::extract::{State};
-use axum::routing::{get, IntoMakeService};
-use hyperlocal::{SocketIncoming, UnixServerExt};
-use crate::plumber::Plumber;
+use axum::routing::get;
+use tokio::net::UnixListener;
 use crate::resolver::NameResolver;
 
-pub fn build_server(path: impl AsRef<Path>, name_resolver: NameResolver) -> anyhow::Result<Server<SocketIncoming, IntoMakeService<Router>>> {
-    if path.as_ref().exists() {
-        fs::remove_file(path.as_ref())
+pub fn build_server(
+    path: &Path,
+    name_resolver: NameResolver,
+) -> anyhow::Result<impl Future<Output = io::Result<()>>> {
+    if path.exists() {
+        fs::remove_file(path)
             .context("Could not remove old socket!")?;
     }
 
     let app = Router::new()
         .route("/list", get(list_endpoints))
-        .route("/resolve/:name", get(resolve_endpoint))
+        .route("/resolve/{name}", get(resolve_endpoint))
         .with_state(name_resolver);
 
-    let srv = axum::Server::bind_unix(path)?
-        .serve(app.into_make_service());
-
-    Ok(srv)
+    let listener = UnixListener::bind(path)?;
+    Ok(axum::serve(listener, app).into_future())
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]

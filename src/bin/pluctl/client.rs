@@ -1,16 +1,17 @@
-use hyper::{Body, Uri};
-use hyper::body::{Bytes, HttpBody};
-use hyper::client::connect::Connect;
+use http_body_util::BodyExt;
+use hyper::Uri;
+use hyper::body::Body;
+use hyper_util::client::legacy::{Client, connect::Connect};
 use std::error::Error as StdError;
 use anyhow::bail;
 use serde::de::DeserializeOwned;
 
-pub struct SimpleRest<C, B = Body> {
-    client: hyper::Client<C, B>
+pub struct SimpleRest<C, B> {
+    client: Client<C, B>,
 }
 
-impl <C, B> From<hyper::Client<C, B>> for SimpleRest<C, B> {
-    fn from(value: hyper::Client<C, B>) -> Self {
+impl<C, B> From<Client<C, B>> for SimpleRest<C, B> {
+    fn from(value: Client<C, B>) -> Self {
         Self {
             client: value,
         }
@@ -20,7 +21,7 @@ impl <C, B> From<hyper::Client<C, B>> for SimpleRest<C, B> {
 impl <C, B> SimpleRest<C, B>
     where
         C: Connect + Clone + Send + Sync + 'static,
-        B: HttpBody + Send + 'static,
+        B: Body + Send + Unpin + 'static,
         B::Data: Send,
         B::Error: Into<Box<dyn StdError + Send + Sync>>,
 {
@@ -34,8 +35,8 @@ impl <C, B> SimpleRest<C, B>
         if !res.status().is_success() {
             bail!("Response error")
         }
-        let res_body: Bytes = hyper::body::to_bytes(res.into_body()).await?;
-        let parsed_res = serde_json::from_slice(&res_body[..])?;
+        let res_body = res.into_body().collect().await?.to_bytes();
+        let parsed_res = serde_json::from_slice(&res_body)?;
         Ok(parsed_res)
     }
 }
